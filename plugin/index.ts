@@ -298,9 +298,17 @@ export default Plugin.define({
       // Stock WinRust card: "Отклонить" returns deny, "Разрешить" returns allow, and the middle button
       // "В терминале" (also right-click) closes the hook with no output: focus/open the OpenCode
       // terminal and leave the question in OpenCode's TUI. A hook that closes empty right away was
-      // never shown as a card (fullscreen, island off) and is not a click.
+      // never shown as a card (fullscreen, island off) and is not a click. WinRust itself drops a
+      // card after 110 s (empty close at ~110 s): keep the request in queue/ so tickQueue shows it again.
       const elapsed = Date.now() - cur.started
-      const terminalClick = !hookDecision && !out.trim() && elapsed >= 1_000 && elapsed < 60_000
+      const emptyClose = !hookDecision && !out.trim()
+      const retry = emptyClose && elapsed >= 100_000
+      const terminalClick = emptyClose && elapsed >= 1_000 && elapsed < 100_000
+      if (retry) {
+        log("card.timeout", { id, elapsed })
+        refreshLock()
+        return
+      }
       if (terminalClick) {
         focusOpenCode(String(cur.req?.cwd || ""), String(cur.req?.title || ""))
       } else if (hookDecision && id) {
